@@ -125,14 +125,11 @@ def create_calendar_event(access_token, session):
             ],
         },
         'conferenceData': {
-            'entryPoints': [
-                {
-                    'entryPointType': 'video',
-                    'uri': session.meeting_url or '',
-                    'label': 'SkillEX Video Session',
-                },
-            ],
-        } if session.meeting_url else {},
+            'createRequest': {
+                'requestId': f"skillex-{session.id}",
+                'conferenceSolutionKey': {'type': 'hangoutsMeet'}
+            }
+        },
     }
 
     headers = {
@@ -142,13 +139,23 @@ def create_calendar_event(access_token, session):
 
     try:
         resp = requests.post(
-            f'{GOOGLE_CALENDAR_API}/calendars/primary/events',
+            f'{GOOGLE_CALENDAR_API}/calendars/primary/events?conferenceDataVersion=1',
             json=event_body, headers=headers, timeout=10,
         )
         resp.raise_for_status()
         event = resp.json()
         logger.info(f'Calendar event created: {event["id"]}')
-        return event['id']
+        
+        meet_link = None
+        if 'conferenceData' in event and 'entryPoints' in event['conferenceData']:
+            for entry in event['conferenceData']['entryPoints']:
+                if entry.get('entryPointType') == 'video':
+                    meet_link = entry.get('uri')
+                    
+        return {
+            'id': event['id'],
+            'meet_link': meet_link
+        }
     except requests.RequestException as e:
         logger.error(f'Google Calendar event creation failed: {e}')
         return None

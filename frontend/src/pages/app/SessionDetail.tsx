@@ -38,6 +38,12 @@ export default function SessionDetail() {
     onError: (error: any) => toast.error(error?.response?.data?.detail ?? "Could not open room"),
   });
 
+  const syncCalendar = useMutation({
+    mutationFn: () => integrationsService.googleSync(data.id),
+    onSuccess: () => { toast.success("Synced to Google Calendar"); qc.invalidateQueries({ queryKey: ["session", sid] }); qc.invalidateQueries({ queryKey: ["sessions"] }); },
+    onError: (error: any) => toast.error(error?.response?.data?.detail ?? "Could not sync to Calendar"),
+  });
+
   return (
     <div className="space-y-4">
       <PageHeader title="Session details" description={`${dayjs(data.scheduled_at).format("ddd, MMM D · h:mm A")} – ${endTime.format("h:mm A")}`}
@@ -78,6 +84,13 @@ export default function SessionDetail() {
             <p><span className="text-muted-foreground">Duration:</span> {data.duration_minutes} minutes</p>
             <p><span className="text-muted-foreground">Status:</span> {data.status}</p>
             <p><span className="text-muted-foreground">Created:</span> {dayjs(data.created_at).format("MMM D, YYYY h:mm A")}</p>
+            {data.status === "confirmed" && (
+              <div className="pt-2">
+                <Button size="sm" variant="outline" onClick={() => syncCalendar.mutate()} disabled={syncCalendar.isPending}>
+                  {syncCalendar.isPending ? "Syncing..." : "Sync to Google Calendar"}
+                </Button>
+              </div>
+            )}
           </GlassCard>
         </TabsContent>
       </Tabs>

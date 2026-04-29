@@ -173,7 +173,6 @@ CLOUDINARY_STORAGE = {
     'API_SECRET': '', # We will need to construct it or assume it's part of the provided string
 }
 # Fallback to URL if provided in env
-import os
 if os.environ.get('CLOUDINARY_URL'):
     CLOUDINARY_STORAGE = {}
 

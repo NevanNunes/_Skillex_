@@ -8,6 +8,7 @@ django.setup()
 
 from apps.users.models import User, AvailabilitySlot
 from apps.skills.models import SkillCategory, Skill, UserSkillTeach, UserSkillLearn
+from apps.gamification.models import Badge, XPTransaction, UserBadge
 
 def run_seed():
     print("Starting database seed...")
@@ -28,6 +29,22 @@ def run_seed():
         'marketing': Skill.objects.get_or_create(name='Digital Marketing', slug='digital-marketing', category=cats['business'])[0],
         'spanish': Skill.objects.get_or_create(name='Spanish', slug='spanish', category=cats['languages'])[0],
         'data_science': Skill.objects.get_or_create(name='Data Science', slug='data-science', category=cats['programming'])[0],
+    }
+
+    # 3. Create Badges
+    badges = {
+        'first_session': Badge.objects.get_or_create(
+            name='First Session',
+            defaults={'description': 'Completed your first session.', 'icon': '🎯', 'criteria_action': 'session_completed_mentor', 'criteria_count': 1}
+        )[0],
+        'five_sessions': Badge.objects.get_or_create(
+            name='5 Sessions',
+            defaults={'description': 'Completed 5 sessions.', 'icon': '🏅', 'criteria_action': 'session_completed_mentor', 'criteria_count': 5}
+        )[0],
+        'profile_complete': Badge.objects.get_or_create(
+            name='All Setup',
+            defaults={'description': 'Completed your profile.', 'icon': '✅', 'criteria_action': 'profile_completed', 'criteria_count': 1}
+        )[0],
     }
 
     # 3. Define 10 Users
@@ -147,6 +164,32 @@ def run_seed():
                 start_time="10:00:00",
                 end_time="12:00:00"
             )
+
+        # Clear existing gamification records to avoid duplicate XP accumulation on re-seed
+        XPTransaction.objects.filter(user=user).delete()
+        UserBadge.objects.filter(user=user).delete()
+        
+        # Add XP transactions to match the assigned user.xp
+        XPTransaction.objects.create(
+            user=user,
+            action='profile_completed',
+            xp_amount=25,
+        )
+        
+        remaining_xp = user.xp - 25
+        if remaining_xp > 0:
+            XPTransaction.objects.create(
+                user=user,
+                action='session_completed_mentor',
+                xp_amount=remaining_xp,
+            )
+            
+        # Award badges based on random chance for realism
+        UserBadge.objects.create(user=user, badge=badges['profile_complete'])
+        if user.xp >= 150:
+            UserBadge.objects.create(user=user, badge=badges['first_session'])
+        if user.xp >= 500:
+            UserBadge.objects.create(user=user, badge=badges['five_sessions'])
 
     print("\nSeeding complete!")
     print("-" * 30)

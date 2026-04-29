@@ -11,7 +11,10 @@ export const integrationsService = {
     return data;
   },
   async googleSync(sessionId: string) {
-    await apiClient.post(`/api/integrations/google/sync/${sessionId}/`);
+    const { data } = await apiClient.post<{ event_id: string; meet_link?: string; detail: string }>(
+      `/api/integrations/google/sync/${sessionId}/`
+    );
+    return data;
   },
   async dailyRoom(sessionId: string) {
     const { data } = await apiClient.post<{ room_name: string; meeting_url: string; detail: string }>(

@@ -67,7 +67,7 @@ class GoogleCalendarCallbackView(APIView):
         )
 
         # Redirect to frontend success page
-        return redirect('http://localhost:5173/settings?google=connected')
+        return redirect('http://localhost:8080/app/profile?google=connected')
 
 
 class GoogleCalendarStatusView(APIView):
@@ -97,11 +97,7 @@ class GoogleCalendarSyncView(APIView):
             return Response({'detail': 'Not a participant.'}, status=403)
         if session.status not in ['confirmed', 'completed']:
             return Response({'detail': 'Session must be confirmed first.'}, status=400)
-        # Fix #3: Ensure video room is created before syncing to calendar
-        if not session.meeting_url:
-            return Response({
-                'detail': 'Please create a video room first before syncing to your calendar.',
-            }, status=400)
+
 
         try:
             token_obj = GoogleCalendarToken.objects.get(user=request.user)
@@ -118,11 +114,19 @@ class GoogleCalendarSyncView(APIView):
             token_obj.expires_at = timezone.now() + timedelta(hours=1)
             token_obj.save()
 
-        event_id = create_calendar_event(access_token, session)
-        if not event_id:
+        event_data = create_calendar_event(access_token, session)
+        if not event_data or not event_data.get('id'):
             return Response({'detail': 'Failed to create calendar event.'}, status=502)
 
-        return Response({'event_id': event_id, 'detail': 'Calendar event created.'})
+        if event_data.get('meet_link'):
+            session.meeting_url = event_data['meet_link']
+            session.save(update_fields=['meeting_url'])
+
+        return Response({
+            'event_id': event_data['id'],
+            'meet_link': event_data.get('meet_link'),
+            'detail': 'Calendar event created.'
+        })
 
 
 # ──────────────────────────────────────────

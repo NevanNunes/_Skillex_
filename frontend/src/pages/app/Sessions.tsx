@@ -274,6 +274,12 @@ function SessionRow({ session }: { session: SkillSession }) {
     },
     onError: (error: any) => toast.error(error?.response?.data?.detail ?? "Could not open room"),
   });
+  
+  const syncCalendar = useMutation({
+    mutationFn: () => integrationsService.googleSync(session.id),
+    onSuccess: () => { toast.success("Synced to Google Calendar"); qc.invalidateQueries({ queryKey: ["sessions"] }); },
+    onError: (error: any) => toast.error(error?.response?.data?.detail ?? "Could not sync to Calendar"),
+  });
 
   const variant: Record<SessionStatus, "default" | "secondary" | "destructive"> = {
     pending: "secondary", confirmed: "default", completed: "secondary", cancelled: "destructive",
@@ -302,6 +308,11 @@ function SessionRow({ session }: { session: SkillSession }) {
           <Button size="sm" variant="ghost" onClick={() => cancel.mutate()}>Cancel</Button>
         )}
         {session.status === "confirmed" && <Button size="sm" variant="secondary" onClick={() => complete.mutate()}>Complete</Button>}
+        {session.status === "confirmed" && (
+          <Button size="sm" variant="outline" onClick={() => syncCalendar.mutate()} disabled={syncCalendar.isPending}>
+            {syncCalendar.isPending ? "Syncing..." : "Add to Calendar"}
+          </Button>
+        )}
         {session.status === "completed" && <ReviewDialog sessionId={session.id} />}
       </div>
     </GlassCard>

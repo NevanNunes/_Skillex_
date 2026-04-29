@@ -3,6 +3,7 @@ from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
+from django.db.models import Q
 from apps.matching.models import Match
 from .models import Session
 from .serializers import (
@@ -33,7 +34,10 @@ class BookSessionView(APIView):
         data = serializer.validated_data
 
         match = get_object_or_404(
-            Match, id=data['match_id'], learner=request.user, status='accepted'
+            Match, 
+            Q(learner=request.user) | Q(teacher=request.user),
+            id=data['match_id'], 
+            status='accepted'
         )
         try:
             session = book_session(match, data['scheduled_at'], data['duration_minutes'])
@@ -54,6 +58,31 @@ class SessionActionView(APIView):
         try:
             if action == 'confirm':
                 session = confirm_session(session, request.user)
+                # Auto-sync to Google Calendar if teacher has it connected
+                try:
+                    from apps.integrations.models import GoogleCalendarToken
+                    from apps.integrations.google_calendar_service import create_calendar_event, refresh_access_token
+                    from django.utils import timezone
+                    from datetime import timedelta
+                    try:
+                        token_obj = GoogleCalendarToken.objects.get(user=session.teacher)
+                        access_token = token_obj.access_token
+                        if token_obj.expires_at <= timezone.now():
+                            access_token = refresh_access_token(token_obj.refresh_token)
+                            if access_token:
+                                token_obj.access_token = access_token
+                                token_obj.expires_at = timezone.now() + timedelta(hours=1)
+                                token_obj.save()
+                        if access_token:
+                            event_data = create_calendar_event(access_token, session)
+                            if event_data and 'meet_link' in event_data and event_data['meet_link']:
+                                session.meeting_url = event_data['meet_link']
+                                session.save(update_fields=['meeting_url'])
+                    except GoogleCalendarToken.DoesNotExist:
+                        pass
+                except ImportError:
+                    pass
+
                 # Notify both users
                 try:
                     from apps.notification.services import notify_session_confirmed
@@ -135,6 +164,36 @@ class SessionActionView(APIView):
                     'session': SessionSerializer(session).data,
                 })
 
+            elif action == 'plan':
+                from apps.integrations.ai_service import generate_lesson_plan
+                from apps.skills.models import UserSkillTeach, UserSkillLearn
+                
+                # Find the teacher's skill profile
+                try:
+                    teacher_skill = UserSkillTeach.objects.get(user=session.teacher, skill=session.match.teach_skill.skill)
+                except UserSkillTeach.DoesNotExist:
+                    return Response({'detail': 'Teacher skill profile not found.'}, status=404)
+                    
+                # Find the learner's skill profile
+                learner_level = "Beginner"
+                try:
+                    learner_skill = UserSkillLearn.objects.get(user=session.learner, skill=session.match.teach_skill.skill)
+                    learner_level = learner_skill.current_level
+                except UserSkillLearn.DoesNotExist:
+                    pass
+                    
+                plan_md = generate_lesson_plan(teacher_skill, learner_level, session.duration_minutes)
+                return Response({'plan': plan_md})
+                
+            elif action == 'summarize':
+                from apps.integrations.ai_service import summarize_session
+                notes = request.data.get('notes', '')
+                if not notes:
+                    return Response({'detail': 'Please provide session notes to summarize.'}, status=400)
+                    
+                summary_md = summarize_session(notes, session.teacher.username, session.learner.username)
+                return Response({'summary': summary_md})
+
             else:
                 return Response({'detail': 'Invalid action.'}, status=400)
 
@@ -142,37 +201,6 @@ class SessionActionView(APIView):
             return Response({'detail': str(e)}, status=status.HTTP_403_FORBIDDEN)
         except ValueError as e:
             return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
-        # AI Session Planning & Summarization
-        if action == 'plan':
-            from apps.integrations.ai_service import generate_lesson_plan
-            from apps.skills.models import UserSkillTeach, UserSkillLearn
-            
-            # Find the teacher's skill profile
-            try:
-                teacher_skill = UserSkillTeach.objects.get(user=session.teacher, skill=session.match.teach_skill.skill)
-            except UserSkillTeach.DoesNotExist:
-                return Response({'detail': 'Teacher skill profile not found.'}, status=404)
-                
-            # Find the learner's skill profile
-            learner_level = "Beginner"
-            try:
-                learner_skill = UserSkillLearn.objects.get(user=session.learner, skill=session.match.teach_skill.skill)
-                learner_level = learner_skill.current_level
-            except UserSkillLearn.DoesNotExist:
-                pass
-                
-            plan_md = generate_lesson_plan(teacher_skill, learner_level, session.duration_minutes)
-            return Response({'plan': plan_md})
-            
-        elif action == 'summarize':
-            from apps.integrations.ai_service import summarize_session
-            notes = request.data.get('notes', '')
-            if not notes:
-                return Response({'detail': 'Please provide session notes to summarize.'}, status=400)
-                
-            summary_md = summarize_session(notes, session.teacher.username, session.learner.username)
-            return Response({'summary': summary_md})
 
         return Response(SessionSerializer(session).data)
 
