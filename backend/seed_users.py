@@ -108,6 +108,36 @@ def run_seed():
             "college": "Design Institute", "bio": "Product designer. I want to understand how my designs are implemented in React.",
             "teach": [('ui_ux', 'expert')],
             "learn": [('react', 'beginner')],
+        },
+        {
+            "first": "Priya", "last": "Sharma", "username": "psharma", "email": "priya@example.com",
+            "college": "Tech University", "bio": "I love designing beautiful interfaces but I want to dive into data science to understand user analytics better.",
+            "teach": [('ui_ux', 'expert')],
+            "learn": [('data_science', 'beginner')],
+        },
+        {
+            "first": "Tom", "last": "Baker", "username": "tbaker", "email": "tom@example.com",
+            "college": "State University", "bio": "Python backend engineer looking to learn some Spanish for my upcoming trip to Madrid!",
+            "teach": [('python', 'expert')],
+            "learn": [('spanish', 'beginner')],
+        },
+        {
+            "first": "Maria", "last": "Garcia", "username": "mgarcia", "email": "maria@example.com",
+            "college": "Business School", "bio": "Fluent Spanish speaker. I run a small business and want to learn digital marketing.",
+            "teach": [('spanish', 'expert')],
+            "learn": [('marketing', 'beginner')],
+        },
+        {
+            "first": "Ken", "last": "Takahashi", "username": "ktakahashi", "email": "ken@example.com",
+            "college": "Design Institute", "bio": "Growth hacker and marketer. Trying to learn React so I can build landing pages myself.",
+            "teach": [('marketing', 'expert')],
+            "learn": [('react', 'beginner')],
+        },
+        {
+            "first": "Anita", "last": "Desai", "username": "adesai", "email": "anita@example.com",
+            "college": "State University", "bio": "Data Scientist obsessed with numbers. Realized my dashboards are ugly, so I'm here to learn UI/UX.",
+            "teach": [('data_science', 'expert')],
+            "learn": [('ui_ux', 'beginner')],
         }
     ]
 
@@ -155,14 +185,15 @@ def run_seed():
                 current_level=level
             )
 
-        # Add 3 random availability slots for matching algorithm to work
-        days = random.sample(range(0, 7), 3) # Pick 3 random days (0=Mon, 6=Sun)
+        # Make availability slots IDENTICAL for all users so the overlapping
+        # scheduling feature always works perfectly for demonstrations!
+        days = [0, 2, 4] # Mon, Wed, Fri
         for day in days:
             AvailabilitySlot.objects.create(
                 user=user,
                 day_of_week=day,
-                start_time="10:00:00",
-                end_time="12:00:00"
+                start_time="18:00:00",
+                end_time="20:00:00"
             )
 
         # Clear existing gamification records to avoid duplicate XP accumulation on re-seed
