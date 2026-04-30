@@ -109,10 +109,10 @@ def get_qdrant_client():
     """Get or create a Qdrant client instance."""
     try:
         from qdrant_client import QdrantClient
-        return QdrantClient(
-            host=settings.QDRANT_HOST,
-            port=settings.QDRANT_PORT,
-        )
+        import os
+        from django.conf import settings
+        db_path = os.path.join(settings.BASE_DIR, 'qdrant_local_db')
+        return QdrantClient(path=db_path)
     except ImportError:
         logger.warning('qdrant-client not installed — using in-memory fallback')
         return None
@@ -224,16 +224,16 @@ def semantic_search_mentors(user, top_k=20, score_threshold=0.3):
     if client:
         try:
             ensure_collection(client)
-            results = client.search(
+            results = client.query_points(
                 collection_name=COLLECTION_NAME,
-                query_vector=query_embedding,
+                query=query_embedding,
                 limit=top_k,
                 score_threshold=score_threshold,
                 query_filter={
                     'must_not': [
                         {'key': 'user_id', 'match': {'value': str(user.id)}},
                     ],
-                } if hasattr(client, 'search') else None,
+                }
             )
 
             return [
@@ -246,7 +246,7 @@ def semantic_search_mentors(user, top_k=20, score_threshold=0.3):
                     'xp': hit.payload.get('xp', 0),
                     'college': hit.payload.get('college', ''),
                 }
-                for hit in results
+                for hit in results.points
             ]
         except Exception as e:
             logger.error(f'Qdrant search failed: {e}')
